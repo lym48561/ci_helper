@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ClipboardCheck, AlertCircle, CheckCircle2 } from "lucide-react";
+import { ClipboardCheck } from "lucide-react";
 
 const floors = ["B3", "B4", "A4"];
 const totalLines = 7;
@@ -24,137 +24,97 @@ function createLineName(floor, type, number) {
   return `S02-${floor}-${type}-${String(number).padStart(2, "0")}`;
 }
 
-function StatusBadge({ complete, children }) {
+function ProcessRow({ name }) {
   return (
-    <span className={complete ? "badge-success" : "badge-danger"}>
-      {children}
-    </span>
-  );
-}
-
-function WorkHourList({ lines, types }) {
-  if (!lines.length) return null;
-
-  return (
-    <div className="mt-3 space-y-2 border-t border-[var(--border-color)] pt-3">
-      {lines.map((line) => (
-        <div key={line} className="space-y-1">
-          <p className="break-all text-sm font-medium">{line}</p>
-
-          <div className="flex flex-wrap gap-2">
-            {types.map((type) => (
-              <span
-                key={`${line}-${type}`}
-                className="rounded-md bg-[var(--surface-secondary)] px-2 py-1 text-xs text-muted"
-              >
-                {type}: 0.1 WH
-              </span>
-            ))}
-          </div>
-        </div>
-      ))}
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span className="break-all">{name}</span>
+      <span className="shrink-0 font-medium">0.1 W.H.</span>
     </div>
   );
 }
 
 function FloorResult({ floor, assemblySet, stitchingSet }) {
-  const assemblyLines = Array.from({ length: totalLines }, (_, index) =>
-    createLineName(floor, "Assembly", index + 1),
-  );
+  const missingAssembly = [];
+  const missingStitching = [];
 
-  const stitchingLines = Array.from({ length: totalLines }, (_, index) =>
-    createLineName(floor, "Stitching", index + 1),
-  );
+  for (let number = 1; number <= totalLines; number++) {
+    const assemblyLine = createLineName(floor, "Assembly", number);
+    const stitchingLine = createLineName(floor, "Stitching", number);
 
-  const missingAssembly = assemblyLines.filter(
-    (line) => !assemblySet.has(normalize(line)),
-  );
+    const assemblyExists = assemblySet.has(normalize(assemblyLine));
+    const stitchingExists = stitchingSet.has(normalize(stitchingLine));
 
-  const availableAssembly = assemblyLines.filter((line) =>
-    assemblySet.has(normalize(line)),
-  );
+    if (!assemblyExists) {
+      missingAssembly.push(number);
+    } else if (!stitchingExists) {
+      missingStitching.push(number);
+    }
+  }
 
-  const missingStitching = availableAssembly
-    .map((assemblyLine) => {
-      const number = assemblyLine.split("-").pop();
-      return createLineName(floor, "Stitching", Number(number));
-    })
-    .filter((line) => !stitchingSet.has(normalize(line)));
-
-  const assemblyComplete = missingAssembly.length === 0;
-  const stitchingComplete = missingStitching.length === 0;
+  const hasIssues = missingAssembly.length > 0 || missingStitching.length > 0;
 
   return (
-    <div className="card overflow-hidden">
-      <div className="card-header flex items-center justify-between">
-        <h3 className="section-title">{floor} Floor</h3>
+    <div className="card p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="section-title">{floor}</h3>
 
-        <span className="text-xs text-muted">
-          {totalLines - missingAssembly.length}/{totalLines} Assembly
-        </span>
+        {hasIssues ? (
+          <span className="badge-danger">
+            {missingAssembly.length + missingStitching.length} issue(s)
+          </span>
+        ) : (
+          <span className="badge-success">All OK</span>
+        )}
       </div>
 
-      <div className="card-body space-y-5">
-        {/* Assembly status */}
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="font-semibold text-sm">Assembly</p>
-
-            <StatusBadge complete={assemblyComplete}>
-              {assemblyComplete
-                ? "7/7 Found"
-                : `${missingAssembly.length} Missing`}
-            </StatusBadge>
-          </div>
-
+      {!hasIssues ? (
+        <p className="text-sm text-muted">All lines are complete.</p>
+      ) : (
+        <div className="space-y-4">
+          {/* Missing Assembly */}
           {missingAssembly.length > 0 && (
-            <>
-              <p className="text-xs text-muted">Missing Assembly Lines</p>
+            <div>
+              <p className="mb-2 text-sm font-semibold">Missing Assembly</p>
 
-              <WorkHourList
-                lines={missingAssembly}
-                types={["Cutting", "Stitching", "Assembly"]}
-              />
-            </>
+              <div className="space-y-3">
+                {missingAssembly.map((number) => (
+                  <div key={number} className="space-y-1">
+                    <ProcessRow
+                      name={createLineName(floor, "Assembly", number)}
+                    />
+                    <ProcessRow
+                      name={createLineName(floor, "Cutting", number)}
+                    />
+                    <ProcessRow
+                      name={createLineName(floor, "Stitching", number)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Missing Stitching */}
+          {missingStitching.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold">Missing Stitching</p>
+
+              <div className="space-y-3">
+                {missingStitching.map((number) => (
+                  <div key={number} className="space-y-1">
+                    <ProcessRow
+                      name={createLineName(floor, "Cutting", number)}
+                    />
+                    <ProcessRow
+                      name={createLineName(floor, "Stitching", number)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
-
-        <div className="border-t border-[var(--border-color)]" />
-
-        {/* Stitching status */}
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="font-semibold text-sm">Stitching</p>
-
-            <StatusBadge complete={stitchingComplete}>
-              {availableAssembly.length === 0
-                ? "No Assembly Output"
-                : stitchingComplete
-                  ? "Complete"
-                  : `${missingStitching.length} Missing`}
-            </StatusBadge>
-          </div>
-
-          {availableAssembly.length === 0 ? (
-            <p className="text-xs text-muted">
-              No Assembly output lines found for this floor.
-            </p>
-          ) : missingStitching.length > 0 ? (
-            <>
-              <p className="text-xs text-muted">Missing Stitching Lines</p>
-
-              <WorkHourList
-                lines={missingStitching}
-                types={["Cutting", "Stitching"]}
-              />
-            </>
-          ) : (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">
-              All corresponding Stitching lines found.
-            </p>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -162,31 +122,19 @@ function FloorResult({ floor, assemblySet, stitchingSet }) {
 export default function LineChecker() {
   const [assemblyInput, setAssemblyInput] = useState("");
   const [stitchingInput, setStitchingInput] = useState("");
-  const [results, setResults] = useState(null);
-  const [error, setError] = useState("");
+  const [checked, setChecked] = useState(false);
 
-  function checkAllLines() {
-    if (!assemblyInput.trim()) {
-      setError("Please paste Assembly output lines first.");
-      setResults(null);
-      return;
-    }
+  const assemblySet = getLineSet(assemblyInput);
+  const stitchingSet = getLineSet(stitchingInput);
 
-    const assemblySet = getLineSet(assemblyInput);
-    const stitchingSet = getLineSet(stitchingInput);
+  function handleCheck() {
+    setChecked(true);
+  }
 
-    if (assemblySet.size === 0) {
-      setError("No valid Assembly line names were found.");
-      setResults(null);
-      return;
-    }
-
-    setError("");
-
-    setResults({
-      assemblySet,
-      stitchingSet,
-    });
+  function handleClear() {
+    setAssemblyInput("");
+    setStitchingInput("");
+    setChecked(false);
   }
 
   return (
@@ -194,95 +142,71 @@ export default function LineChecker() {
       <div className="card">
         <div className="card-header flex items-center gap-2">
           <ClipboardCheck size={20} className="text-violet-500" />
-          <h2 className="section-title">Output Line Checker</h2>
+          <h2 className="section-title">Line Checker</h2>
         </div>
 
-        <div className="card-body space-y-5">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="card-body">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-semibold">
+              <label className="mb-2 block text-sm font-medium">
                 Assembly Output Lines
               </label>
 
               <textarea
-                className="textarea-field min-h-44 resize-y font-mono text-sm"
-                placeholder={
-                  "Paste Assembly lines here...\nS02-B3-Assembly-01\nS02-B3-Assembly-02"
-                }
+                className="textarea-field min-h-32 resize-y text-sm"
+                placeholder="Paste Assembly output lines here..."
                 value={assemblyInput}
-                onChange={(event) => setAssemblyInput(event.target.value)}
+                onChange={(event) => {
+                  setAssemblyInput(event.target.value);
+                  setChecked(false);
+                }}
               />
-
-              <p className="mt-2 text-xs text-muted">
-                Paste the Assembly output line names.
-              </p>
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold">
+              <label className="mb-2 block text-sm font-medium">
                 Stitching Output Lines
               </label>
 
               <textarea
-                className="textarea-field min-h-44 resize-y font-mono text-sm"
-                placeholder={
-                  "Paste Stitching lines here...\nS02-B3-Stitching-01\nS02-B3-Stitching-02"
-                }
+                className="textarea-field min-h-32 resize-y text-sm"
+                placeholder="Paste Stitching output lines here..."
                 value={stitchingInput}
-                onChange={(event) => setStitchingInput(event.target.value)}
+                onChange={(event) => {
+                  setStitchingInput(event.target.value);
+                  setChecked(false);
+                }}
               />
-
-              <p className="mt-2 text-xs text-muted">
-                Paste the Stitching output line names.
-              </p>
             </div>
           </div>
 
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg bg-red-500/10 p-3 text-sm text-red-500">
-              <AlertCircle size={18} />
-              {error}
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-3">
-            <button
-              className="btn-primary flex items-center gap-2"
-              onClick={checkAllLines}
-            >
-              <ClipboardCheck size={17} />
-              Check All Lines
+          <div className="mt-4 flex gap-2">
+            <button type="button" className="btn-primary" onClick={handleCheck}>
+              Check Lines
             </button>
 
             <button
+              type="button"
               className="btn-secondary"
-              onClick={() => {
-                setAssemblyInput("");
-                setStitchingInput("");
-                setResults(null);
-                setError("");
-              }}
+              onClick={handleClear}
             >
-              Clear All
+              Clear
             </button>
           </div>
         </div>
       </div>
 
-      {results && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 size={19} className="text-violet-500" />
-            <h2 className="section-title">Checking Results</h2>
-          </div>
+      {checked && (
+        <div className="space-y-3">
+          <h2 className="section-title">Checking Results</h2>
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {floors.map((floor) => (
               <FloorResult
                 key={floor}
                 floor={floor}
-                assemblySet={results.assemblySet}
-                stitchingSet={results.stitchingSet}
+                assemblySet={assemblySet}
+                stitchingSet={stitchingSet}
               />
             ))}
           </div>
