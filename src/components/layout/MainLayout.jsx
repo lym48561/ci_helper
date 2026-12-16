@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Clock3 } from "lucide-react";
+import { Clock3, ChartNoAxesCombined } from "lucide-react";
 import Header from "./Header";
 
 export default function MainLayout({ children }) {
@@ -14,6 +14,7 @@ export default function MainLayout({ children }) {
               Tools
             </p>
 
+            {/* Working Hour */}
             <NavLink
               to="/working-hour"
               className={({ isActive }) =>
@@ -22,6 +23,17 @@ export default function MainLayout({ children }) {
             >
               <Clock3 size={18} />
               <span>Working Hour</span>
+            </NavLink>
+
+            {/* Model Analysis */}
+            <NavLink
+              to="/model-analysis"
+              className={({ isActive }) =>
+                `nav-link ${isActive ? "nav-link-active" : ""}`
+              }
+            >
+              <ChartNoAxesCombined size={18} />
+              <span>Model Analysis</span>
             </NavLink>
           </aside>
 
