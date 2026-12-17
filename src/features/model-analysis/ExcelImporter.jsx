@@ -41,6 +41,16 @@ function parseNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+// Excel percentage cells are usually stored as decimal ratios.
+// Convert ratios to percentage points once during import.
+function parseEfficiency(value) {
+  const number = parseNumber(value);
+
+  if (number === null) return null;
+
+  return Math.abs(number) <= 1 ? number * 100 : number;
+}
+
 function parseDate(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     const year = value.getFullYear();
@@ -124,11 +134,10 @@ export default function ExcelImporter({ onDataImported }) {
           raw: true,
         });
 
-        // Read headings from Excel Row 21
         const headers = rows[HEADER_ROW] || [];
         const indexes = getColumnIndexes(headers);
 
-        // Ignore dashboard and non-production worksheets
+        // Skip dashboard and other non-production worksheets.
         const essentialColumns = ["date", "line", "article"];
 
         const isProductionSheet = essentialColumns.every(
@@ -137,7 +146,6 @@ export default function ExcelImporter({ onDataImported }) {
 
         if (!isProductionSheet) return;
 
-        // Check remaining required columns
         const missingColumns = Object.entries(indexes)
           .filter(([, index]) => index === -1)
           .map(([field]) => field);
@@ -151,7 +159,6 @@ export default function ExcelImporter({ onDataImported }) {
 
         let sheetRecordCount = 0;
 
-        // Read production data from Row 22
         rows.slice(HEADER_ROW + 1).forEach((row) => {
           if (isBlankRow(row)) {
             skipped++;
@@ -166,7 +173,7 @@ export default function ExcelImporter({ onDataImported }) {
             modelId: String(row[indexes.modelId] ?? "").trim(),
             workingHour: parseNumber(row[indexes.workingHour]),
             actualOutput: parseNumber(row[indexes.actualOutput]),
-            efficiency: parseNumber(row[indexes.efficiency]),
+            efficiency: parseEfficiency(row[indexes.efficiency]),
             rootCauses: {
               first: String(row[indexes.rootCause1] ?? "").trim(),
               second: String(row[indexes.rootCause2] ?? "").trim(),
@@ -174,7 +181,7 @@ export default function ExcelImporter({ onDataImported }) {
             },
           };
 
-          // Skip incomplete records
+          // Ignore incomplete rows without showing warnings.
           if (!record.date || !record.line || !record.article) {
             skipped++;
             return;
@@ -197,7 +204,6 @@ export default function ExcelImporter({ onDataImported }) {
       setSkippedRows(skipped);
       setImportedSheets(validSheets);
 
-      // Automatically select the first model
       if (validSheets.length > 0) {
         setSelectedModel(validSheets[0].name);
       }
@@ -215,7 +221,6 @@ export default function ExcelImporter({ onDataImported }) {
     onDataImported?.(records);
   }
 
-  // Get records belonging to the selected model
   const selectedRecords = records.filter(
     (record) => record.modelName === selectedModel,
   );
@@ -234,7 +239,6 @@ export default function ExcelImporter({ onDataImported }) {
       </div>
 
       <div className="card-body space-y-5">
-        {/* Upload */}
         <label className="flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed border-[var(--border-color)] p-8 transition hover:border-blue-500">
           <Upload size={22} />
 
@@ -259,7 +263,6 @@ export default function ExcelImporter({ onDataImported }) {
 
         {loading && <p className="text-sm text-muted">Reading workbook...</p>}
 
-        {/* Import Summary */}
         {!loading && records.length > 0 && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -283,9 +286,8 @@ export default function ExcelImporter({ onDataImported }) {
               </div>
             </div>
 
-            {/* Model Tabs */}
             <div>
-              <h3 className="mb-3 text-sm font-semibold">Select Model</h3>
+              <h3 className="mb-3 text-sm font-semibold">Preview by Model</h3>
 
               <div className="flex flex-wrap gap-2 border-b border-[var(--border-color)] pb-3">
                 {importedSheets.map((sheet) => (
@@ -306,33 +308,39 @@ export default function ExcelImporter({ onDataImported }) {
               </div>
             </div>
 
-            {/* Selected Model Table */}
             {selectedModel && (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold">{selectedModel}</h3>
-                    <p className="text-sm text-muted">
-                      {selectedRecords.length} production records
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="font-semibold">{selectedModel}</h3>
+                  <p className="text-sm text-muted">
+                    {selectedRecords.length} production records
+                  </p>
                 </div>
 
-                <div className="max-h-[600px] overflow-auto rounded-lg border border-[var(--border-color)]">
-                  <table className="w-full min-w-[1400px] text-left text-sm">
-                    <thead className="sticky top-0 z-10 bg-[var(--card-bg)]">
+                <div className="max-h-[600px] overflow-auto rounded-xl border border-[var(--border-color)]">
+                  <table className="w-full min-w-[1400px] border-separate border-spacing-0 text-left text-sm">
+                    <thead className="sticky top-0 z-20">
                       <tr>
-                        <th className="p-3">#</th>
-                        <th className="p-3">Date</th>
-                        <th className="p-3">Line</th>
-                        <th className="p-3">Article</th>
-                        <th className="p-3">Model ID</th>
-                        <th className="p-3">Working Hour</th>
-                        <th className="p-3">Actual Output</th>
-                        <th className="p-3">Efficiency</th>
-                        <th className="p-3">1st Root Cause</th>
-                        <th className="p-3">2nd Root Cause</th>
-                        <th className="p-3">3rd Root Cause</th>
+                        {[
+                          "#",
+                          "Date",
+                          "Line",
+                          "Article",
+                          "Model ID",
+                          "Working Hour",
+                          "Actual Output",
+                          "Efficiency",
+                          "1st Root Cause",
+                          "2nd Root Cause",
+                          "3rd Root Cause",
+                        ].map((heading) => (
+                          <th
+                            key={heading}
+                            className="whitespace-nowrap border-b border-[var(--border-color)] bg-slate-100 px-4 py-3 font-semibold text-slate-700 shadow-sm dark:bg-slate-800 dark:text-slate-100"
+                          >
+                            {heading}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
 
@@ -340,29 +348,41 @@ export default function ExcelImporter({ onDataImported }) {
                       {selectedRecords.map((record, index) => (
                         <tr
                           key={`${record.modelName}-${index}`}
-                          className="border-t border-[var(--border-color)] hover:bg-[var(--bg-secondary)]"
+                          className="transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/60"
                         >
-                          <td className="p-3">{index + 1}</td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="border-b border-[var(--border-color)] px-4 py-3 text-muted">
+                            {index + 1}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-[var(--border-color)] px-4 py-3">
                             {record.date}
                           </td>
-                          <td className="p-3">{record.line}</td>
-                          <td className="p-3">{record.article}</td>
-                          <td className="p-3">{record.modelId || "-"}</td>
-                          <td className="p-3">{record.workingHour ?? "-"}</td>
-                          <td className="p-3">{record.actualOutput ?? "-"}</td>
-                          <td className="p-3">
+                          <td className="border-b border-[var(--border-color)] px-4 py-3 font-medium">
+                            {record.line}
+                          </td>
+                          <td className="border-b border-[var(--border-color)] px-4 py-3">
+                            {record.article}
+                          </td>
+                          <td className="border-b border-[var(--border-color)] px-4 py-3">
+                            {record.modelId || "-"}
+                          </td>
+                          <td className="border-b border-[var(--border-color)] px-4 py-3 text-center">
+                            {record.workingHour ?? "-"}
+                          </td>
+                          <td className="border-b border-[var(--border-color)] px-4 py-3 text-center">
+                            {record.actualOutput ?? "-"}
+                          </td>
+                          <td className="border-b border-[var(--border-color)] px-4 py-3 text-center font-semibold">
                             {record.efficiency === null
                               ? "-"
-                              : `${record.efficiency}%`}
+                              : `${record.efficiency.toFixed(2)}%`}
                           </td>
-                          <td className="p-3">
+                          <td className="max-w-[250px] border-b border-[var(--border-color)] px-4 py-3">
                             {record.rootCauses.first || "-"}
                           </td>
-                          <td className="p-3">
+                          <td className="max-w-[250px] border-b border-[var(--border-color)] px-4 py-3">
                             {record.rootCauses.second || "-"}
                           </td>
-                          <td className="p-3">
+                          <td className="max-w-[250px] border-b border-[var(--border-color)] px-4 py-3">
                             {record.rootCauses.third || "-"}
                           </td>
                         </tr>
@@ -372,30 +392,28 @@ export default function ExcelImporter({ onDataImported }) {
                 </div>
 
                 <p className="text-xs text-muted">
-                  Scroll horizontally to see all columns and vertically to see
-                  every record.
+                  Scroll vertically to see all records and horizontally to see
+                  all columns.
                 </p>
               </div>
             )}
 
-            {/* Import Button */}
             <button className="btn-primary" onClick={handleImport}>
-              Import All {records.length} Records
+              Load {records.length} Records for Analysis
             </button>
 
             <div className="flex items-center gap-2 text-sm text-green-600">
               <CheckCircle2 size={17} />
-              Workbook processed successfully.
+              <span>Workbook processed successfully.</span>
             </div>
           </div>
         )}
 
-        {/* Import Errors */}
         {errors.length > 0 && (
           <div className="space-y-2 text-sm text-red-500">
             <div className="flex items-center gap-2 font-semibold">
               <AlertCircle size={18} />
-              Import Errors
+              Import Warnings
             </div>
 
             {errors.map((error, index) => (
@@ -404,7 +422,6 @@ export default function ExcelImporter({ onDataImported }) {
           </div>
         )}
 
-        {/* No Valid Records */}
         {!loading &&
           fileName &&
           records.length === 0 &&
