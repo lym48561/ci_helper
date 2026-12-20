@@ -7,38 +7,33 @@ export default function MainLayout({ children }) {
     <div className="app-container min-h-screen">
       <Header />
 
-      <div className="mx-auto max-w-7xl px-4 py-6 md:px-8">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
-          <aside className="app-sidebar h-fit rounded-xl p-3">
-            <p className="mb-3 px-3 pt-2 text-xs font-semibold uppercase tracking-wider text-muted">
-              Tools
-            </p>
+      <div className="mx-auto max-w-screen-2xl px-4 py-6 md:px-8">
+        <nav
+          aria-label="Primary navigation"
+          className="mb-6 flex flex-wrap gap-2 border-b border-[var(--border-color)] pb-3"
+        >
+          <NavLink
+            to="/working-hour"
+            className={({ isActive }) =>
+              `nav-link w-fit ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <Clock3 size={18} />
+            <span>Working Hour</span>
+          </NavLink>
 
-            {/* Working Hour */}
-            <NavLink
-              to="/working-hour"
-              className={({ isActive }) =>
-                `nav-link ${isActive ? "nav-link-active" : ""}`
-              }
-            >
-              <Clock3 size={18} />
-              <span>Working Hour</span>
-            </NavLink>
+          <NavLink
+            to="/model-analysis"
+            className={({ isActive }) =>
+              `nav-link w-fit ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <ChartNoAxesCombined size={18} />
+            <span>Model Analysis</span>
+          </NavLink>
+        </nav>
 
-            {/* Model Analysis */}
-            <NavLink
-              to="/model-analysis"
-              className={({ isActive }) =>
-                `nav-link ${isActive ? "nav-link-active" : ""}`
-              }
-            >
-              <ChartNoAxesCombined size={18} />
-              <span>Model Analysis</span>
-            </NavLink>
-          </aside>
-
-          <main className="min-w-0">{children}</main>
-        </div>
+        <main className="min-w-0">{children}</main>
       </div>
     </div>
   );

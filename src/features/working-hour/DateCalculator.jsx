@@ -89,7 +89,7 @@ export default function DateCalculator() {
     <section className="space-y-5">
       <div className="card">
         <div className="card-header flex items-center gap-2">
-          <CalendarDays size={20} className="text-violet-500" />
+          <CalendarDays size={20} className="text-blue-600 dark:text-blue-400" />
           <h2 className="section-title">Working Date Calculator</h2>
         </div>
 
@@ -122,7 +122,7 @@ export default function DateCalculator() {
           <PeriodCard
             title="Direct to Indirect"
             period={result.currentMonth}
-            icon={<CalendarDays size={19} className="text-violet-500" />}
+            icon={<CalendarDays size={19} className="text-blue-600 dark:text-blue-400" />}
           />
 
           <div className="space-y-2">

@@ -141,7 +141,7 @@ export default function LineChecker() {
     <section className="space-y-5">
       <div className="card">
         <div className="card-header flex items-center gap-2">
-          <ClipboardCheck size={20} className="text-violet-500" />
+          <ClipboardCheck size={20} className="text-blue-600 dark:text-blue-400" />
           <h2 className="section-title">Line Checker</h2>
         </div>
 

@@ -1,171 +1,100 @@
 import { useMemo, useState } from "react";
 import {
-  ChartNoAxesCombined,
-  Package,
-  Clock3,
-  ClipboardList,
-  TrendingUp,
   AlertTriangle,
-  CheckCircle2,
+  ChartNoAxesCombined,
+  FileSpreadsheet,
+  RefreshCw,
+  TrendingUp,
 } from "lucide-react";
-
 import ExcelImporter from "../features/model-analysis/ExcelImporter";
 
-function formatNumber(value) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function getModelSummary(records, lowThreshold, highThreshold) {
-  const totalOutput = records.reduce(
-    (sum, record) => sum + (record.actualOutput ?? 0),
-    0,
-  );
-
-  const workingHourRecords = records.filter(
-    (record) => record.workingHour !== null,
-  );
-
-  const totalWorkingHours = workingHourRecords.reduce(
-    (sum, record) => sum + record.workingHour,
-    0,
-  );
-
-  const efficiencyRecords = records.filter(
-    (record) => record.efficiency !== null,
-  );
-
-  const lowRecords = efficiencyRecords.filter(
-    (record) => record.efficiency < lowThreshold,
-  );
-
-  const normalRecords = efficiencyRecords.filter(
-    (record) =>
-      record.efficiency >= lowThreshold && record.efficiency < highThreshold,
-  );
-
-  const highRecords = efficiencyRecords.filter(
-    (record) => record.efficiency >= highThreshold,
-  );
-
-  return {
-    totalOutput,
-    totalRecords: records.length,
-    totalWorkingHours,
-    averageWorkingHours:
-      workingHourRecords.length > 0
-        ? totalWorkingHours / workingHourRecords.length
-        : 0,
-    lowRecords,
-    normalRecords,
-    highRecords,
-    efficiencyRecords,
-  };
-}
-
-// Count every non-empty root-cause cell equally.
 function getRootCauseCounts(records) {
   const counts = {};
 
   records.forEach((record) => {
-    const causes = [
-      record.rootCauses?.first,
-      record.rootCauses?.second,
-      record.rootCauses?.third,
-    ];
+    const causes = record.rootCauses || {};
 
-    causes.forEach((cause) => {
-      const name = String(cause ?? "").trim();
+    [causes.first, causes.second, causes.third].forEach((cause) => {
+      const value = String(cause || "").trim();
 
-      if (!name) return;
-
-      counts[name] = (counts[name] || 0) + 1;
+      if (value) {
+        counts[value] = (counts[value] || 0) + 1;
+      }
     });
   });
 
   return Object.entries(counts)
-    .map(([name, count]) => ({ name, count }))
+    .map(([cause, count]) => ({ cause, count }))
     .sort((a, b) => b.count - a.count);
 }
 
-function MetricCard({ title, value, description, icon: Icon, color = "blue" }) {
-  const colorClasses = {
-    blue: "bg-blue-500/10 text-blue-500",
-    green: "bg-green-500/10 text-green-500",
-    red: "bg-red-500/10 text-red-500",
-    amber: "bg-amber-500/10 text-amber-500",
-    violet: "bg-violet-500/10 text-violet-500",
-  };
-
-  return (
-    <div className="card">
-      <div className="card-body">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted">{title}</p>
-            <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-            {description && (
-              <p className="mt-1 text-xs text-muted">{description}</p>
-            )}
-          </div>
-
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${colorClasses[color]}`}
-          >
-            <Icon size={20} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RootCauseTable({ title, records, color }) {
-  const causes = getRootCauseCounts(records);
+function RootCauseTable({
+  title,
+  records,
+  emptyMessage,
+  barColor,
+  description,
+}) {
+  const causes = useMemo(() => getRootCauseCounts(records), [records]);
+  const maxCount = causes[0]?.count ?? 1;
 
   return (
     <div className="card">
       <div className="card-header">
-        <h3 className="section-title">{title}</h3>
-        <p className="text-sm text-muted">
-          {causes.reduce((sum, cause) => sum + cause.count, 0)} total
-          occurrences
-        </p>
+        <h3 className="font-semibold">{title}</h3>
+        <p className="mt-1 text-xs text-muted">{description}</p>
       </div>
 
       <div className="card-body">
         {causes.length === 0 ? (
-          <p className="text-sm text-muted">
-            No root causes recorded for this group.
-          </p>
+          <p className="py-6 text-center text-sm text-muted">{emptyMessage}</p>
         ) : (
-          <div className="space-y-4">
-            {causes.slice(0, 10).map((cause, index) => {
-              const maximum = causes[0].count;
-              const percentage = (cause.count / maximum) * 100;
-
-              return (
-                <div key={cause.name} className="space-y-1">
+          <div className="space-y-5">
+            <div
+              role="group"
+              aria-label={`${title} occurrence chart`}
+              className="max-h-64 space-y-4 overflow-auto"
+            >
+              {causes.map((item) => (
+                <div key={item.cause} className="space-y-1.5">
                   <div className="flex items-start justify-between gap-3 text-sm">
-                    <span className="flex-1">
-                      <span className="mr-2 text-muted">{index + 1}.</span>
-                      {cause.name}
-                    </span>
-                    <span className="font-semibold tabular-nums">
-                      {cause.count}
-                    </span>
+                    <span className="break-words">{item.cause}</span>
+                    <span className="shrink-0 font-semibold">{item.count}</span>
                   </div>
-
-                  <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-secondary)]">
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]">
                     <div
-                      className={`h-full rounded-full ${color}`}
-                      style={{ width: `${percentage}%` }}
+                      aria-hidden="true"
+                      className={`h-full rounded-full ${barColor}`}
+                      style={{ width: `${(item.count / maxCount) * 100}%` }}
                     />
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="max-h-[320px] overflow-auto">
+              <table className="w-full min-w-[300px] text-sm">
+                <thead className="sticky top-0 z-10 bg-[var(--surface)]">
+                  <tr className="border-b border-[var(--border-color)] text-left text-muted">
+                    <th className="px-3 py-3">Root Cause</th>
+                    <th className="px-3 py-3 text-right">Occurrences</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {causes.map((item) => (
+                    <tr
+                      key={item.cause}
+                      className="border-b border-[var(--border-color)] last:border-0"
+                    >
+                      <td className="px-3 py-3">{item.cause}</td>
+                      <td className="px-3 py-3 text-right font-semibold">
+                        {item.count}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
@@ -173,738 +102,349 @@ function RootCauseTable({ title, records, color }) {
   );
 }
 
-function EfficiencyBadge({ efficiency, lowThreshold, highThreshold }) {
-  if (efficiency === null || efficiency === undefined) {
-    return <span className="text-muted">-</span>;
+function formatNumber(value) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
   }
 
-  if (efficiency < lowThreshold) {
-    return (
-      <span className="inline-flex rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-500">
-        {efficiency.toFixed(2)}% · Low
-      </span>
-    );
-  }
+  const number = Number(value);
 
-  if (efficiency >= highThreshold) {
-    return (
-      <span className="inline-flex rounded-md bg-green-500/10 px-2 py-1 text-xs font-semibold text-green-600">
-        {efficiency.toFixed(2)}% · High
-      </span>
-    );
-  }
+  return Number.isFinite(number)
+    ? number.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    : "—";
+}
 
+function EfficiencyRecordsTable({
+  title,
+  records,
+  emptyMessage,
+  efficiencyColor,
+}) {
   return (
-    <span className="inline-flex rounded-md bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-600">
-      {efficiency.toFixed(2)}% · Normal
-    </span>
+    <div className="card">
+      <div className="card-header flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{title}</h3>
+        <span className="text-sm text-muted">{records.length} records</span>
+      </div>
+
+      {records.length === 0 ? (
+        <div className="card-body">
+          <p className="py-4 text-center text-sm text-muted">{emptyMessage}</p>
+        </div>
+      ) : (
+        <div className="max-h-[420px] overflow-auto">
+          <table className="w-full min-w-[1200px] text-sm">
+            <thead className="sticky top-0 z-10 bg-[var(--surface)]">
+              <tr className="border-b border-[var(--border-color)] text-left text-muted">
+                <th className="px-3 py-3">Date</th>
+                <th className="px-3 py-3">Line</th>
+                <th className="px-3 py-3">Article</th>
+                <th className="px-3 py-3">Model ID</th>
+                <th className="px-3 py-3 text-right">Working Hours</th>
+                <th className="px-3 py-3 text-right">Actual Output</th>
+                <th className="px-3 py-3 text-right">Efficiency</th>
+                <th className="px-3 py-3">1st Root Cause</th>
+                <th className="px-3 py-3">2nd Root Cause</th>
+                <th className="px-3 py-3">3rd Root Cause</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.map((record, index) => (
+                <tr
+                  key={`${record.date}-${record.line}-${record.article}-${index}`}
+                  className="border-b border-[var(--border-color)] last:border-0"
+                >
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {record.date || "—"}
+                  </td>
+                  <td className="px-3 py-3">{record.line || "—"}</td>
+                  <td className="px-3 py-3">{record.article || "—"}</td>
+                  <td className="px-3 py-3">{record.modelId || "—"}</td>
+                  <td className="px-3 py-3 text-right">
+                    {formatNumber(record.workingHour)}
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    {formatNumber(record.actualOutput)}
+                  </td>
+                  <td
+                    className={`px-3 py-3 text-right font-semibold ${efficiencyColor}`}
+                  >
+                    {formatNumber(record.efficiency)}%
+                  </td>
+                  <td className="px-3 py-3">
+                    {record.rootCauses?.first || "—"}
+                  </td>
+                  <td className="px-3 py-3">
+                    {record.rootCauses?.second || "—"}
+                  </td>
+                  <td className="px-3 py-3">
+                    {record.rootCauses?.third || "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="card">
+      <div className="card-body flex min-h-[220px] flex-col items-center justify-center text-center">
+        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+          <FileSpreadsheet size={30} />
+        </div>
+        <h3 className="text-lg font-semibold">No Production Data</h3>
+        <p className="mt-2 max-w-md text-sm text-muted">
+          Upload your Excel workbook and load its records to view root-cause
+          analysis by model and efficiency group.
+        </p>
+      </div>
+    </div>
   );
 }
 
 export default function ModelAnalysis() {
   const [productionData, setProductionData] = useState([]);
   const [selectedModel, setSelectedModel] = useState("");
+  const [lowThreshold, setLowThreshold] = useState("60");
+  const [highThreshold, setHighThreshold] = useState("90");
 
-  const [lowThreshold, setLowThreshold] = useState(60);
-  const [highThreshold, setHighThreshold] = useState(90);
-
-  const [activeSection, setActiveSection] = useState("overview");
-
-  function handleDataImported(records) {
-    setProductionData(records);
-
-    const firstModel = records[0]?.modelName || "";
-    setSelectedModel(firstModel);
-    setActiveSection("overview");
-  }
+  const lowValue = Number(lowThreshold);
+  const highValue = Number(highThreshold);
+  const thresholdsValid =
+    lowThreshold !== "" &&
+    highThreshold !== "" &&
+    Number.isFinite(lowValue) &&
+    Number.isFinite(highValue) &&
+    lowValue >= 0 &&
+    highValue <= 100 &&
+    lowValue < highValue;
 
   const modelNames = useMemo(
-    () => [...new Set(productionData.map((record) => record.modelName))],
+    () =>
+      [...new Set(productionData.map((record) => record.modelName))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b)),
     [productionData],
   );
-
-  const allModelSummaries = useMemo(() => {
-    return modelNames.map((modelName) => {
-      const modelRecords = productionData.filter(
-        (record) => record.modelName === modelName,
-      );
-
-      return {
-        modelName,
-        ...getModelSummary(modelRecords, lowThreshold, highThreshold),
-      };
-    });
-  }, [productionData, modelNames, lowThreshold, highThreshold]);
 
   const selectedRecords = useMemo(
     () => productionData.filter((record) => record.modelName === selectedModel),
     [productionData, selectedModel],
   );
 
-  const selectedSummary = useMemo(
-    () => getModelSummary(selectedRecords, lowThreshold, highThreshold),
-    [selectedRecords, lowThreshold, highThreshold],
+  const efficiencyRecords = useMemo(
+    () =>
+      selectedRecords.filter(
+        (record) =>
+          record.efficiency !== null &&
+          record.efficiency !== undefined &&
+          record.efficiency !== "" &&
+          Number.isFinite(Number(record.efficiency)),
+      ),
+    [selectedRecords],
   );
 
-  const allModelsTotalOutput = allModelSummaries.reduce(
-    (sum, model) => sum + model.totalOutput,
-    0,
+  const lowRecords = useMemo(
+    () =>
+      efficiencyRecords.filter(
+        (record) => Number(record.efficiency) < lowValue,
+      ),
+    [efficiencyRecords, lowValue],
   );
 
-  const allModelsTotalRecords = productionData.length;
+  const highRecords = useMemo(
+    () =>
+      efficiencyRecords.filter(
+        (record) => Number(record.efficiency) >= highValue,
+      ),
+    [efficiencyRecords, highValue],
+  );
 
-  const thresholdsValid =
-    Number.isFinite(lowThreshold) &&
-    Number.isFinite(highThreshold) &&
-    lowThreshold >= 0 &&
-    highThreshold <= 100 &&
-    lowThreshold < highThreshold;
+  function handleDataImported(records) {
+    if (!Array.isArray(records) || records.length === 0) {
+      console.error("No valid production records received.");
+      return;
+    }
+
+    setProductionData(records);
+    setSelectedModel(
+      records.find((record) => record.modelName)?.modelName || "",
+    );
+  }
+
+  function handleClearData() {
+    setProductionData([]);
+    setSelectedModel("");
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
             <ChartNoAxesCombined size={23} />
           </div>
-
           <div>
-            <h1 className="page-title">Model Analysis</h1>
+            <h1 className="page-title">Root Cause Analysis</h1>
             <p className="mt-1 text-sm text-muted">
-              Production performance, output and root cause analysis by shoe
-              model
+              Compare low- and high-efficiency root causes for each model.
             </p>
           </div>
         </div>
+
+        {productionData.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClearData}
+            className="btn-secondary flex items-center gap-2"
+          >
+            <RefreshCw size={16} />
+            Load Different Workbook
+          </button>
+        )}
       </div>
 
-      {/* Excel Import */}
-      <ExcelImporter onDataImported={handleDataImported} />
-
-      {productionData.length > 0 && (
+      {productionData.length === 0 ? (
         <>
-          {/* Efficiency Settings */}
-          <div className="card">
-            <div className="card-header">
-              <div className="flex items-center gap-2">
-                <TrendingUp size={19} className="text-blue-500" />
-                <h2 className="section-title">Efficiency Threshold Settings</h2>
+          <ExcelImporter onDataImported={handleDataImported} />
+          <EmptyState />
+        </>
+      ) : (
+        <div className="space-y-6">
+          <section className="card">
+            <div className="card-header flex items-center gap-2">
+              <TrendingUp size={19} className="text-blue-600 dark:text-blue-400" />
+              <h2 className="section-title">Analysis Settings</h2>
+            </div>
+            <div className="card-body grid gap-5 md:grid-cols-3">
+              <div>
+                <label
+                  className="mb-2 block text-sm font-medium"
+                  htmlFor="model-select"
+                >
+                  Select Model
+                </label>
+                <select
+                  id="model-select"
+                  value={selectedModel}
+                  onChange={(event) => setSelectedModel(event.target.value)}
+                  className="select-field"
+                >
+                  {modelNames.map((modelName) => (
+                    <option key={modelName} value={modelName}>
+                      {modelName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  className="mb-2 block text-sm font-medium"
+                  htmlFor="low-threshold"
+                >
+                  Low Efficiency Below (%)
+                </label>
+                <input
+                  id="low-threshold"
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={lowThreshold}
+                  onChange={(event) => setLowThreshold(event.target.value)}
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label
+                  className="mb-2 block text-sm font-medium"
+                  htmlFor="high-threshold"
+                >
+                  High Efficiency From (%)
+                </label>
+                <input
+                  id="high-threshold"
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={highThreshold}
+                  onChange={(event) => setHighThreshold(event.target.value)}
+                  className="input-field"
+                />
+              </div>
+
+              {!thresholdsValid && (
+                <div className="flex items-start gap-2 rounded-lg bg-red-500/10 p-3 text-sm text-red-500 md:col-span-3">
+                  <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+                  Enter valid thresholds between 0 and 100. The low threshold
+                  must be lower than the high threshold.
+                </div>
+              )}
+            </div>
+          </section>
+
+          {thresholdsValid ? (
+            <section className="space-y-4">
+              <div className="space-y-4">
+                <h2 className="section-title">
+                  Production Rows in These Efficiency Ranges
+                </h2>
+                <EfficiencyRecordsTable
+                  title={`Low Efficiency (below ${lowValue}%)`}
+                  records={lowRecords}
+                  emptyMessage="No production rows fall below the low-efficiency threshold."
+                  efficiencyColor="text-red-500"
+                />
+                <EfficiencyRecordsTable
+                  title={`High Efficiency (${highValue}% and above)`}
+                  records={highRecords}
+                  emptyMessage="No production rows meet the high-efficiency threshold."
+                  efficiencyColor="text-emerald-500"
+                />
+              </div>
+
+              <div>
+                <h2 className="section-title">Root Causes — {selectedModel}</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Root-cause occurrence counts for records in each efficiency
+                  group.
+                </p>
+              </div>
+
+              <div className="grid gap-4 xl:grid-cols-2">
+                <RootCauseTable
+                  title={`Low Efficiency · ${lowRecords.length} records`}
+                  records={lowRecords}
+                  emptyMessage="No root causes found for low-efficiency records."
+                  description={`Below ${lowValue}% · occurrences by root cause`}
+                  barColor="bg-red-500"
+                />
+                <RootCauseTable
+                  title={`High Efficiency · ${highRecords.length} records`}
+                  records={highRecords}
+                  emptyMessage="No root causes found for high-efficiency records."
+                  description={`${highValue}% and above · occurrences by root cause`}
+                  barColor="bg-emerald-500"
+                />
               </div>
 
               <p className="text-sm text-muted">
-                Change the thresholds to update efficiency classifications
-                across all models.
+                Root-cause counts show associations in the selected records;
+                they do not prove causes of efficiency changes.
               </p>
+            </section>
+          ) : (
+            <div className="card p-6 text-sm text-muted">
+              Enter valid efficiency thresholds to view root-cause analysis.
             </div>
-
-            <div className="card-body space-y-5">
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-medium">
-                    Low Efficiency Threshold (%)
-                  </label>
-
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={lowThreshold}
-                    onChange={(event) =>
-                      setLowThreshold(Number(event.target.value))
-                    }
-                    className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--card-bg)] px-3 py-2 text-[var(--text-color)] outline-none focus:border-blue-500"
-                  />
-
-                  <p className="mt-1 text-xs text-muted">
-                    Records below this value are classified as low.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium">
-                    High Efficiency Threshold (%)
-                  </label>
-
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={highThreshold}
-                    onChange={(event) =>
-                      setHighThreshold(Number(event.target.value))
-                    }
-                    className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--card-bg)] px-3 py-2 text-[var(--text-color)] outline-none focus:border-blue-500"
-                  />
-
-                  <p className="mt-1 text-xs text-muted">
-                    Records at or above this value are classified as high.
-                  </p>
-                </div>
-              </div>
-
-              {!thresholdsValid ? (
-                <p className="flex items-center gap-2 text-sm text-red-500">
-                  <AlertTriangle size={17} />
-                  Enter valid thresholds between 0 and 100. The high threshold
-                  must be greater than the low threshold.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg bg-red-500/10 p-3">
-                    <p className="text-sm font-semibold text-red-500">
-                      Low Efficiency
-                    </p>
-                    <p className="mt-1 text-sm text-muted">
-                      Below {lowThreshold}%
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg bg-amber-500/10 p-3">
-                    <p className="text-sm font-semibold text-amber-600">
-                      Normal Efficiency
-                    </p>
-                    <p className="mt-1 text-sm text-muted">
-                      {lowThreshold}% to below {highThreshold}%
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg bg-green-500/10 p-3">
-                    <p className="text-sm font-semibold text-green-600">
-                      High Efficiency
-                    </p>
-                    <p className="mt-1 text-sm text-muted">
-                      {highThreshold}% and above
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {thresholdsValid && (
-            <>
-              {/* Navigation */}
-              <div className="flex flex-wrap gap-2 border-b border-[var(--border-color)] pb-3">
-                {[
-                  { id: "overview", label: "Model Overview" },
-                  { id: "analysis", label: "Model Analysis" },
-                  { id: "records", label: "Production Records" },
-                ].map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    onClick={() => setActiveSection(section.id)}
-                    className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                      activeSection === section.id
-                        ? "bg-blue-500 text-white"
-                        : "bg-[var(--bg-secondary)] text-muted hover:text-[var(--text-color)]"
-                    }`}
-                  >
-                    {section.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Model Overview */}
-              {activeSection === "overview" && (
-                <div className="space-y-5">
-                  <div>
-                    <h2 className="section-title">
-                      All Models Production Overview
-                    </h2>
-                    <p className="mt-1 text-sm text-muted">
-                      Production output and record counts for every imported
-                      model.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <MetricCard
-                      title="Total Actual Output"
-                      value={formatNumber(allModelsTotalOutput)}
-                      description="Pairs across all imported models"
-                      icon={Package}
-                      color="green"
-                    />
-
-                    <MetricCard
-                      title="Total Production Records"
-                      value={formatNumber(allModelsTotalRecords)}
-                      description="Valid imported production rows"
-                      icon={ClipboardList}
-                      color="blue"
-                    />
-
-                    <MetricCard
-                      title="Models Found"
-                      value={formatNumber(modelNames.length)}
-                      description="Worksheets with valid production records"
-                      icon={ChartNoAxesCombined}
-                      color="violet"
-                    />
-                  </div>
-
-                  <div className="card">
-                    <div className="card-header">
-                      <h3 className="section-title">
-                        Production Output by Model
-                      </h3>
-                      <p className="text-sm text-muted">
-                        Total output is the sum of Actual Output for each model.
-                      </p>
-                    </div>
-
-                    <div className="card-body">
-                      <div className="max-h-[550px] overflow-auto rounded-lg border border-[var(--border-color)]">
-                        <table className="w-full min-w-[750px] border-separate border-spacing-0 text-left text-sm">
-                          <thead className="sticky top-0 z-20">
-                            <tr>
-                              {[
-                                "Model",
-                                "Total Actual Output",
-                                "Production Records",
-                                "Total Working Hours",
-                                "Low Efficiency",
-                                "High Efficiency",
-                              ].map((heading) => (
-                                <th
-                                  key={heading}
-                                  className="whitespace-nowrap border-b border-[var(--border-color)] bg-slate-100 px-4 py-3 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                                >
-                                  {heading}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-
-                          <tbody>
-                            {allModelSummaries.map((model) => (
-                              <tr
-                                key={model.modelName}
-                                className="border-b border-[var(--border-color)] hover:bg-[var(--bg-secondary)]"
-                              >
-                                <td className="px-4 py-3 font-semibold">
-                                  {model.modelName}
-                                </td>
-
-                                <td className="px-4 py-3 font-semibold text-green-600">
-                                  {formatNumber(model.totalOutput)}
-                                </td>
-
-                                <td className="px-4 py-3">
-                                  {formatNumber(model.totalRecords)}
-                                </td>
-
-                                <td className="px-4 py-3">
-                                  {formatNumber(model.totalWorkingHours)}
-                                </td>
-
-                                <td className="px-4 py-3 text-red-500">
-                                  {model.lowRecords.length}
-                                </td>
-
-                                <td className="px-4 py-3 text-green-600">
-                                  {model.highRecords.length}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-
-                          <tfoot className="sticky bottom-0">
-                            <tr className="font-semibold">
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 dark:bg-slate-800">
-                                All Models Total
-                              </td>
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 text-green-600 dark:bg-slate-800">
-                                {formatNumber(allModelsTotalOutput)}
-                              </td>
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 dark:bg-slate-800">
-                                {formatNumber(allModelsTotalRecords)}
-                              </td>
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 dark:bg-slate-800">
-                                {formatNumber(
-                                  allModelSummaries.reduce(
-                                    (sum, model) =>
-                                      sum + model.totalWorkingHours,
-                                    0,
-                                  ),
-                                )}
-                              </td>
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 text-red-500 dark:bg-slate-800">
-                                {allModelSummaries.reduce(
-                                  (sum, model) => sum + model.lowRecords.length,
-                                  0,
-                                )}
-                              </td>
-                              <td className="border-t border-[var(--border-color)] bg-slate-100 px-4 py-3 text-green-600 dark:bg-slate-800">
-                                {allModelSummaries.reduce(
-                                  (sum, model) =>
-                                    sum + model.highRecords.length,
-                                  0,
-                                )}
-                              </td>
-                            </tr>
-                          </tfoot>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Individual Model Analysis */}
-              {activeSection === "analysis" && (
-                <div className="space-y-5">
-                  <div>
-                    <h2 className="section-title">Individual Model Analysis</h2>
-                    <p className="mt-1 text-sm text-muted">
-                      Select a model to examine its production performance and
-                      root causes.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {modelNames.map((modelName) => (
-                      <button
-                        key={modelName}
-                        type="button"
-                        onClick={() => setSelectedModel(modelName)}
-                        className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                          selectedModel === modelName
-                            ? "bg-blue-500 text-white"
-                            : "bg-[var(--bg-secondary)] text-muted hover:text-[var(--text-color)]"
-                        }`}
-                      >
-                        {modelName}
-                      </button>
-                    ))}
-                  </div>
-
-                  {selectedModel && (
-                    <>
-                      <div>
-                        <h3 className="text-lg font-semibold">
-                          {selectedModel}
-                        </h3>
-                        <p className="text-sm text-muted">
-                          Individual production performance
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <MetricCard
-                          title="Total Actual Output"
-                          value={formatNumber(selectedSummary.totalOutput)}
-                          description="Total pairs produced"
-                          icon={Package}
-                          color="green"
-                        />
-
-                        <MetricCard
-                          title="Production Records"
-                          value={formatNumber(selectedSummary.totalRecords)}
-                          description="Valid production rows"
-                          icon={ClipboardList}
-                          color="blue"
-                        />
-
-                        <MetricCard
-                          title="Total Working Hours"
-                          value={formatNumber(
-                            selectedSummary.totalWorkingHours,
-                          )}
-                          description="Sum of recorded working hours"
-                          icon={Clock3}
-                          color="violet"
-                        />
-
-                        <MetricCard
-                          title="Low Efficiency Records"
-                          value={formatNumber(
-                            selectedSummary.lowRecords.length,
-                          )}
-                          description={`Below ${lowThreshold}%`}
-                          icon={AlertTriangle}
-                          color="red"
-                        />
-
-                        <MetricCard
-                          title="Normal Efficiency Records"
-                          value={formatNumber(
-                            selectedSummary.normalRecords.length,
-                          )}
-                          description={`${lowThreshold}% to below ${highThreshold}%`}
-                          icon={TrendingUp}
-                          color="amber"
-                        />
-
-                        <MetricCard
-                          title="High Efficiency Records"
-                          value={formatNumber(
-                            selectedSummary.highRecords.length,
-                          )}
-                          description={`${highThreshold}% and above`}
-                          icon={CheckCircle2}
-                          color="green"
-                        />
-                      </div>
-
-                      <div className="card">
-                        <div className="card-header">
-                          <h3 className="section-title">
-                            Efficiency Distribution
-                          </h3>
-                          <p className="text-sm text-muted">
-                            Based on the current threshold settings.
-                          </p>
-                        </div>
-
-                        <div className="card-body space-y-4">
-                          {[
-                            {
-                              label: "Low",
-                              count: selectedSummary.lowRecords.length,
-                              color: "bg-red-500",
-                            },
-                            {
-                              label: "Normal",
-                              count: selectedSummary.normalRecords.length,
-                              color: "bg-amber-500",
-                            },
-                            {
-                              label: "High",
-                              count: selectedSummary.highRecords.length,
-                              color: "bg-green-500",
-                            },
-                          ].map((group) => {
-                            const total =
-                              selectedSummary.efficiencyRecords.length;
-                            const percentage =
-                              total > 0 ? (group.count / total) * 100 : 0;
-
-                            return (
-                              <div key={group.label} className="space-y-2">
-                                <div className="flex justify-between text-sm">
-                                  <span className="font-medium">
-                                    {group.label}
-                                  </span>
-                                  <span className="text-muted">
-                                    {group.count} records (
-                                    {percentage.toFixed(1)}%)
-                                  </span>
-                                </div>
-
-                                <div className="h-3 overflow-hidden rounded-full bg-[var(--bg-secondary)]">
-                                  <div
-                                    className={`h-full rounded-full ${group.color}`}
-                                    style={{ width: `${percentage}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-
-                          <p className="text-xs text-muted">
-                            Records without an efficiency value are excluded
-                            from this distribution.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                        <RootCauseTable
-                          title="Root Causes in Low-Efficiency Records"
-                          records={selectedSummary.lowRecords}
-                          color="bg-red-500"
-                        />
-
-                        <RootCauseTable
-                          title="Root Causes in High-Efficiency Records"
-                          records={selectedSummary.highRecords}
-                          color="bg-green-500"
-                        />
-                      </div>
-
-                      <div className="card">
-                        <div className="card-header">
-                          <h3 className="section-title">
-                            Working Hour and Actual Output
-                          </h3>
-                          <p className="text-sm text-muted">
-                            Production records for {selectedModel}.
-                          </p>
-                        </div>
-
-                        <div className="card-body">
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                            <div>
-                              <p className="text-sm text-muted">
-                                Total Actual Output
-                              </p>
-                              <p className="mt-1 text-xl font-semibold text-green-600">
-                                {formatNumber(selectedSummary.totalOutput)}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-sm text-muted">
-                                Total Working Hours
-                              </p>
-                              <p className="mt-1 text-xl font-semibold">
-                                {formatNumber(
-                                  selectedSummary.totalWorkingHours,
-                                )}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-sm text-muted">
-                                Average Working Hours per Record
-                              </p>
-                              <p className="mt-1 text-xl font-semibold">
-                                {formatNumber(
-                                  selectedSummary.averageWorkingHours,
-                                )}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <p className="text-xs text-muted">
-                        Root-cause counts indicate how often a cause was
-                        recorded in each efficiency group. They do not, by
-                        themselves, establish that the cause produced the
-                        efficiency result.
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* Production Records */}
-              {activeSection === "records" && (
-                <div className="space-y-5">
-                  <div>
-                    <h2 className="section-title">Production Records</h2>
-                    <p className="mt-1 text-sm text-muted">
-                      View all imported records for each model.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {modelNames.map((modelName) => (
-                      <button
-                        key={modelName}
-                        type="button"
-                        onClick={() => setSelectedModel(modelName)}
-                        className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                          selectedModel === modelName
-                            ? "bg-blue-500 text-white"
-                            : "bg-[var(--bg-secondary)] text-muted hover:text-[var(--text-color)]"
-                        }`}
-                      >
-                        {modelName}
-                      </button>
-                    ))}
-                  </div>
-
-                  {selectedModel && (
-                    <>
-                      <div>
-                        <h3 className="font-semibold">{selectedModel}</h3>
-                        <p className="text-sm text-muted">
-                          {selectedRecords.length} production records
-                        </p>
-                      </div>
-
-                      <div className="max-h-[650px] overflow-auto rounded-xl border border-[var(--border-color)]">
-                        <table className="w-full min-w-[1400px] border-separate border-spacing-0 text-left text-sm">
-                          <thead className="sticky top-0 z-20">
-                            <tr>
-                              {[
-                                "#",
-                                "Date",
-                                "Line",
-                                "Article",
-                                "Model ID",
-                                "Working Hour",
-                                "Actual Output",
-                                "Efficiency",
-                                "1st Root Cause",
-                                "2nd Root Cause",
-                                "3rd Root Cause",
-                              ].map((heading) => (
-                                <th
-                                  key={heading}
-                                  className="whitespace-nowrap border-b border-[var(--border-color)] bg-slate-100 px-4 py-3 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                                >
-                                  {heading}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-
-                          <tbody>
-                            {selectedRecords.map((record, index) => (
-                              <tr
-                                key={`${record.modelName}-${index}`}
-                                className="transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/60"
-                              >
-                                <td className="border-b border-[var(--border-color)] px-4 py-3 text-muted">
-                                  {index + 1}
-                                </td>
-                                <td className="whitespace-nowrap border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.date}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.line}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.article}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.modelId || "-"}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3 text-center">
-                                  {record.workingHour ?? "-"}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3 text-center">
-                                  {record.actualOutput === null
-                                    ? "-"
-                                    : formatNumber(record.actualOutput)}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  <EfficiencyBadge
-                                    efficiency={record.efficiency}
-                                    lowThreshold={lowThreshold}
-                                    highThreshold={highThreshold}
-                                  />
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.rootCauses.first || "-"}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.rootCauses.second || "-"}
-                                </td>
-                                <td className="border-b border-[var(--border-color)] px-4 py-3">
-                                  {record.rootCauses.third || "-"}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </>
           )}
-        </>
+        </div>
       )}
     </div>
   );

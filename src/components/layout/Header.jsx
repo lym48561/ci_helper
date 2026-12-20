@@ -8,7 +8,7 @@ export default function Header() {
     <header className="app-header sticky top-0 z-50">
       <div className="flex h-16 items-center justify-between px-5 md:px-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500 text-sm font-bold text-white">
+          <div className="brand-mark flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white">
             CI
           </div>
 
@@ -20,7 +20,7 @@ export default function Header() {
 
         <button
           onClick={toggleTheme}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface)] transition hover:bg-[var(--surface-secondary)]"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--surface)] transition hover:bg-[var(--surface-secondary)]"
           aria-label="Toggle theme"
           title="Toggle dark/light theme"
         >

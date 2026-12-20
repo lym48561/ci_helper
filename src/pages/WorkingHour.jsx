@@ -7,7 +7,7 @@ export default function WorkingHour() {
     <div className="space-y-8">
       <div>
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
             <Clock3 size={23} />
           </div>
 
