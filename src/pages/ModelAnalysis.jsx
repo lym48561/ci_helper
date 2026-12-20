@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChartNoAxesCombined,
@@ -7,6 +7,11 @@ import {
   TrendingUp,
 } from "lucide-react";
 import ExcelImporter from "../features/model-analysis/ExcelImporter";
+
+const ALL_MODELS = "";
+const RootCauseChart = lazy(
+  () => import("../features/model-analysis/RootCauseChart"),
+);
 
 function getRootCauseCounts(records) {
   const counts = {};
@@ -36,7 +41,7 @@ function RootCauseTable({
   description,
 }) {
   const causes = useMemo(() => getRootCauseCounts(records), [records]);
-  const maxCount = causes[0]?.count ?? 1;
+  const chartCauses = causes.slice(0, 8);
 
   return (
     <div className="card">
@@ -53,24 +58,28 @@ function RootCauseTable({
             <div
               role="group"
               aria-label={`${title} occurrence chart`}
-              className="max-h-64 space-y-4 overflow-auto"
+              className="h-[320px]"
             >
-              {causes.map((item) => (
-                <div key={item.cause} className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-3 text-sm">
-                    <span className="break-words">{item.cause}</span>
-                    <span className="shrink-0 font-semibold">{item.count}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]">
-                    <div
-                      aria-hidden="true"
-                      className={`h-full rounded-full ${barColor}`}
-                      style={{ width: `${(item.count / maxCount) * 100}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+              <Suspense
+                fallback={
+                  <p className="py-6 text-center text-sm text-muted">
+                    Loading chart…
+                  </p>
+                }
+              >
+                <RootCauseChart
+                  causes={chartCauses}
+                  color={barColor}
+                  title={title}
+                />
+              </Suspense>
             </div>
+            {causes.length > chartCauses.length && (
+              <p className="text-xs text-muted">
+                Chart shows the top {chartCauses.length} causes. See the table
+                below for all causes.
+              </p>
+            )}
 
             <div className="max-h-[320px] overflow-auto">
               <table className="w-full min-w-[300px] text-sm">
@@ -136,6 +145,7 @@ function EfficiencyRecordsTable({
           <table className="w-full min-w-[1200px] text-sm">
             <thead className="sticky top-0 z-10 bg-[var(--surface)]">
               <tr className="border-b border-[var(--border-color)] text-left text-muted">
+                <th className="px-3 py-3">Model</th>
                 <th className="px-3 py-3">Date</th>
                 <th className="px-3 py-3">Line</th>
                 <th className="px-3 py-3">Article</th>
@@ -154,6 +164,7 @@ function EfficiencyRecordsTable({
                   key={`${record.date}-${record.line}-${record.article}-${index}`}
                   className="border-b border-[var(--border-color)] last:border-0"
                 >
+                  <td className="px-3 py-3">{record.modelName || "—"}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     {record.date || "—"}
                   </td>
@@ -209,7 +220,7 @@ function EmptyState() {
 
 export default function ModelAnalysis() {
   const [productionData, setProductionData] = useState([]);
-  const [selectedModel, setSelectedModel] = useState("");
+  const [selectedModel, setSelectedModel] = useState(ALL_MODELS);
   const [lowThreshold, setLowThreshold] = useState("60");
   const [highThreshold, setHighThreshold] = useState("90");
 
@@ -233,7 +244,10 @@ export default function ModelAnalysis() {
   );
 
   const selectedRecords = useMemo(
-    () => productionData.filter((record) => record.modelName === selectedModel),
+    () =>
+      selectedModel === ALL_MODELS
+        ? productionData
+        : productionData.filter((record) => record.modelName === selectedModel),
     [productionData, selectedModel],
   );
 
@@ -272,14 +286,12 @@ export default function ModelAnalysis() {
     }
 
     setProductionData(records);
-    setSelectedModel(
-      records.find((record) => record.modelName)?.modelName || "",
-    );
+    setSelectedModel(ALL_MODELS);
   }
 
   function handleClearData() {
     setProductionData([]);
-    setSelectedModel("");
+    setSelectedModel(ALL_MODELS);
   }
 
   return (
@@ -292,7 +304,8 @@ export default function ModelAnalysis() {
           <div>
             <h1 className="page-title">Root Cause Analysis</h1>
             <p className="mt-1 text-sm text-muted">
-              Compare low- and high-efficiency root causes for each model.
+              Compare low- and high-efficiency root causes for one model or all
+              models.
             </p>
           </div>
         </div>
@@ -327,7 +340,7 @@ export default function ModelAnalysis() {
                   className="mb-2 block text-sm font-medium"
                   htmlFor="model-select"
                 >
-                  Select Model
+                  Model Scope
                 </label>
                 <select
                   id="model-select"
@@ -335,6 +348,7 @@ export default function ModelAnalysis() {
                   onChange={(event) => setSelectedModel(event.target.value)}
                   className="select-field"
                 >
+                  <option value={ALL_MODELS}>All Models</option>
                   {modelNames.map((modelName) => (
                     <option key={modelName} value={modelName}>
                       {modelName}
@@ -410,7 +424,10 @@ export default function ModelAnalysis() {
               </div>
 
               <div>
-                <h2 className="section-title">Root Causes — {selectedModel}</h2>
+                <h2 className="section-title">
+                  Root Causes —{" "}
+                  {selectedModel === ALL_MODELS ? "All Models" : selectedModel}
+                </h2>
                 <p className="mt-1 text-sm text-muted">
                   Root-cause occurrence counts for records in each efficiency
                   group.
@@ -423,14 +440,14 @@ export default function ModelAnalysis() {
                   records={lowRecords}
                   emptyMessage="No root causes found for low-efficiency records."
                   description={`Below ${lowValue}% · occurrences by root cause`}
-                  barColor="bg-red-500"
+                  barColor="#ef4444"
                 />
                 <RootCauseTable
                   title={`High Efficiency · ${highRecords.length} records`}
                   records={highRecords}
                   emptyMessage="No root causes found for high-efficiency records."
                   description={`${highValue}% and above · occurrences by root cause`}
-                  barColor="bg-emerald-500"
+                  barColor="#10b981"
                 />
               </div>
 
