@@ -56,16 +56,47 @@ function parseNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-function parseEfficiency(value) {
+// Check whether Excel's number format represents a percentage.
+function isPercentageFormat(numberFormat) {
+  if (!numberFormat) return false;
+
+  // Remove quoted text and escaped characters from the format.
+  const cleanedFormat = String(numberFormat)
+    .replace(/"[^"]*"/g, "")
+    .replace(/\\./g, "")
+    .replace(/\[[^\]]*\]/g, "");
+
+  return cleanedFormat.includes("%");
+}
+
+function parseEfficiency(value, numberFormat = "") {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  // Text containing % is already expressed as a percentage.
+  if (typeof value === "string" && value.includes("%")) {
+    return parseNumber(value);
+  }
+
   const number = parseNumber(value);
 
   if (number === null) return null;
 
-  // Excel may store 77.39% as 0.7739.
+  // Excel percentage-formatted cells store ratios.
+  // Example: 1.01 with 0.00% format means 101%.
+  if (isPercentageFormat(numberFormat)) {
+    return number * 100;
+  }
+
+  // Handle decimal ratios in cells without percentage formatting.
+  // Example: 0.7739 means 77.39%.
   if (Math.abs(number) <= 1 && number !== 0) {
     return number * 100;
   }
 
+  // Already expressed as percentage points.
+  // Example: 101 means 101%.
   return number;
 }
 
@@ -136,7 +167,6 @@ function getColumnMap(headers) {
 }
 
 function isProductionSheet(columnMap) {
-  // Dashboard or other non-production sheets won't have these columns.
   return columnMap.date >= 0 && columnMap.line >= 0 && columnMap.article >= 0;
 }
 
@@ -183,6 +213,7 @@ function ExcelImporter({ onDataImported }) {
       const workbook = XLSX.read(buffer, {
         type: "array",
         cellDates: true,
+        cellNF: true,
       });
 
       const importedRecords = [];
@@ -223,12 +254,16 @@ function ExcelImporter({ onDataImported }) {
         let sheetRecordCount = 0;
         let skippedRows = 0;
 
-        rows.slice(HEADER_ROW + 1).forEach((row) => {
+        rows.slice(HEADER_ROW + 1).forEach((row, rowOffset) => {
           if (isEmptyRow(row)) {
             return;
           }
 
+          // Actual Excel row index (zero-based).
+          const excelRowIndex = HEADER_ROW + 1 + rowOffset;
+
           const date = parseDate(getCell(row, columnMap.date));
+
           const line = String(getCell(row, columnMap.line) ?? "").trim();
 
           const article = String(getCell(row, columnMap.article) ?? "").trim();
@@ -238,6 +273,19 @@ function ExcelImporter({ onDataImported }) {
             skippedRows++;
             return;
           }
+
+          // Read the original Excel efficiency cell.
+          const efficiencyCellAddress = XLSX.utils.encode_cell({
+            r: excelRowIndex,
+            c: columnMap.efficiency,
+          });
+
+          const efficiencyCell = worksheet[efficiencyCellAddress];
+
+          const efficiencyValue =
+            efficiencyCell?.v ?? getCell(row, columnMap.efficiency);
+
+          const efficiencyFormat = efficiencyCell?.z ?? "";
 
           const record = {
             date,
@@ -251,7 +299,7 @@ function ExcelImporter({ onDataImported }) {
 
             actualOutput: parseNumber(getCell(row, columnMap.actualOutput)),
 
-            efficiency: parseEfficiency(getCell(row, columnMap.efficiency)),
+            efficiency: parseEfficiency(efficiencyValue, efficiencyFormat),
 
             rootCauses: {
               first: String(getCell(row, columnMap.rootCause1) ?? "").trim(),
@@ -408,7 +456,10 @@ function ExcelImporter({ onDataImported }) {
             {/* Model List */}
             <div>
               <div className="mb-3 flex items-center gap-2">
-                <Database size={18} className="text-blue-600 dark:text-blue-400" />
+                <Database
+                  size={18}
+                  className="text-blue-600 dark:text-blue-400"
+                />
                 <h4 className="font-semibold">Imported Model Worksheets</h4>
               </div>
 
